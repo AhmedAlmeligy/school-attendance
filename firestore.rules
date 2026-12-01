@@ -1,0 +1,87 @@
+rules_version = '2';
+
+// Every request must be signed in with Firebase Authentication. Accounts are
+// named after the school's employee numbers:
+//   <employee id, lower case>@school-attendance.local
+// Roles are not stored in the token (that would need the Admin SDK), so the
+// admin accounts are listed here. Add/remove an email when admins change.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function email() {
+      return request.auth.token.email;
+    }
+
+    function isAdmin() {
+      return signedIn() && email() in [
+        '00000@school-attendance.local',
+        'emp001@school-attendance.local',
+        '16124226@school-attendance.local'
+      ];
+    }
+
+    // A document belongs to the caller when its employee_id is the caller's
+    // account name. Documents without employee_id belong to nobody.
+    function ownsEmployeeId(employeeId) {
+      return signedIn()
+        && employeeId is string
+        && email() == employeeId.lower() + '@school-attendance.local';
+    }
+
+    function ownsEmployeeData(data) {
+      return ownsEmployeeId(data.employee_id);
+    }
+
+    match /users/{userId} {
+      allow get: if isAdmin()
+        || (signedIn() && userId == request.auth.uid)
+        || (signedIn() && ownsEmployeeData(resource.data));
+      allow list: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
+      allow create: if signedIn()
+        && userId == request.auth.uid
+        && ownsEmployeeData(request.resource.data)
+        && (request.resource.data.user_type == 'teacher'
+            || (isAdmin() && request.resource.data.user_type == 'admin'));
+      allow update: if isAdmin()
+        || (signedIn()
+            && ownsEmployeeData(resource.data)
+            && request.resource.data.employee_id == resource.data.employee_id
+            && request.resource.data.user_type == resource.data.user_type);
+      allow delete: if isAdmin();
+    }
+
+    match /attendance/{recordId} {
+      allow read: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
+      allow create, update: if isAdmin()
+        || (signedIn() && ownsEmployeeData(request.resource.data));
+      allow delete: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAdmin()
+        || (signedIn()
+            && (ownsEmployeeData(resource.data)
+                || resource.data.user_id == request.auth.uid));
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn()
+            && (ownsEmployeeData(resource.data)
+                || resource.data.user_id == request.auth.uid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read']));
+      allow delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

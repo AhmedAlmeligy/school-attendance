@@ -1,0 +1,25 @@
+node_modules/
+.expo/
+.expo-shared/
+web-build/
+dist/
+deploy/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/local.properties
+android/app/release/
+*.keystore
+*.jks
+
+# Build outputs
+*.apk
+*.aab
+*.log
+
+# Local configuration and secrets
+.env
+.env.*

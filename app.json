@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "School Attendance",
+    "slug": "school-attendance",
+    "version": "1.0.4",
+    "scheme": "schoolattendance",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "experiments": {
+      "baseUrl": "/school-attendance"
+    },
+    "splash": {
+      "image": "./assets/images/splash-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#64318f"
+    },
+    "android": {
+      "package": "com.school.attendance",
+      "versionCode": 7,
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#64318f"
+      },
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "يحتاج التطبيق إلى موقعك لتسجيل الحضور في الطابور."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "يحتاج التطبيق إلى بصمة الوجه لتسجيل الدخول السريع."
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}
