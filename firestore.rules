@@ -36,10 +36,22 @@ service cloud.firestore {
       return ownsEmployeeId(data.employee_id);
     }
 
+    // For single-document reads and deletes only: older attendance rows carry
+    // only `user_id` (the employee number) and no `employee_id`. Kept out of
+    // the `list` rules on purpose — a query has to satisfy them symbolically,
+    // and this fallback cannot be proven from a query filter.
+    function ownsLegacyData(data) {
+      return ownsEmployeeId(data.get('employee_id', data.get('user_id', '')));
+    }
+
     match /users/{userId} {
+      // `resource` is null when the document does not exist, and reading it
+      // would raise an error, which denies: signing in reads the uid document
+      // before falling back to the legacy profile, so a missing one must be
+      // allowed to answer "not found".
       allow get: if isAdmin()
         || (signedIn() && userId == request.auth.uid)
-        || (signedIn() && ownsEmployeeData(resource.data));
+        || (signedIn() && (resource == null || ownsEmployeeData(resource.data)));
       allow list: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
       allow create: if signedIn()
         && userId == request.auth.uid
@@ -55,10 +67,15 @@ service cloud.firestore {
     }
 
     match /attendance/{recordId} {
-      allow read: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
+      // The check-in reads `${employee_id}_${date}` before writing it, so the
+      // first check-in of a day — when that document does not exist yet — must
+      // answer "not found" rather than permission denied.
+      allow get: if isAdmin()
+        || (signedIn() && (resource == null || ownsLegacyData(resource.data)));
+      allow list: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
       allow create, update: if isAdmin()
         || (signedIn() && ownsEmployeeData(request.resource.data));
-      allow delete: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
+      allow delete: if isAdmin() || (signedIn() && ownsLegacyData(resource.data));
     }
 
     match /notifications/{notificationId} {
