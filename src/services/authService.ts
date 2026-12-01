@@ -7,6 +7,7 @@ import {
   User as FirebaseUser,
 } from "firebase/auth";
 import {
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -15,9 +16,14 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { auth, collections, db } from "@/config/firebase";
+import {
+  auth,
+  collections,
+  createProvisioningAuth,
+  db,
+} from "@/config/firebase";
 import { AppUser, UserType } from "@/types";
-import { assertWritesAllowed } from "@/config/preview";
+import { assertWritesAllowed, PREVIEW_READ_ONLY } from "@/config/preview";
 
 /**
  * Firebase Authentication needs an email per account, but the school only has
@@ -32,6 +38,15 @@ const AUTH_EMAIL_DOMAIN = "school-attendance.local";
  * list decides which profile a new account receives.
  */
 export const ADMIN_EMPLOYEE_IDS = ["00000", "emp001", "16124226"];
+
+/**
+ * Login codes are read off a slip of paper and typed once, so the alphabet
+ * leaves out characters that look alike (0/O, 1/I/L). 32 symbols over 8 places
+ * is 40 bits: far out of reach of guessing, still quick to type.
+ */
+const LOGIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const LOGIN_CODE_LENGTH = 8;
+const LOGIN_CODE_VALID_DAYS = 7;
 
 export function isAdminEmployeeId(employeeId: string): boolean {
   return ADMIN_EMPLOYEE_IDS.includes(employeeId.trim().toLowerCase());
@@ -51,24 +66,6 @@ export function signedInEmployeeId(): string {
   return employeeIdFromEmail(auth.currentUser?.email ?? null);
 }
 
-/**
- * Accounts that existed before Firebase Authentication had no password at all.
- * Their employee number is the first password. Firebase requires six
- * characters, so a shorter number (the admin number `00000`) is padded with
- * zeros; the teacher still types only her own number.
- */
-export function initialPasswordFor(employeeId: string): string {
-  const id = employeeId.trim();
-  return id.length >= 6 ? id : id.padEnd(6, "0");
-}
-
-function isInitialPassword(password: string, employeeId: string): boolean {
-  const typed = password.trim();
-  const id = employeeId.trim();
-  if (!typed || !id) return false;
-  return typed === id || typed === initialPasswordFor(id);
-}
-
 function toUser(id: string, data: Record<string, unknown>): AppUser {
   return {
     id,
@@ -76,6 +73,13 @@ function toUser(id: string, data: Record<string, unknown>): AppUser {
     employee_id: String(data.employee_id ?? ""),
     user_type: (data.user_type as UserType) ?? "teacher",
     created_at: data.created_at ? String(data.created_at) : undefined,
+    must_change_password: data.must_change_password === true,
+    login_code_expires_at: data.login_code_expires_at
+      ? String(data.login_code_expires_at)
+      : undefined,
+    login_code_used_at: data.login_code_used_at
+      ? String(data.login_code_used_at)
+      : undefined,
   };
 }
 
@@ -85,19 +89,42 @@ function errorCode(error: unknown): string {
     : "";
 }
 
+/**
+ * Firebase answers `CONFIGURATION_NOT_FOUND` when the project has no
+ * Email/Password provider enabled. Only the school's Google account can fix
+ * that, so the message says exactly where, instead of showing the raw code.
+ */
+export const AUTH_NOT_ENABLED_MESSAGE =
+  "تسجيل الدخول بـ«البريد الإلكتروني وكلمة المرور» غير مفعّل في مشروع Firebase، " +
+  "ولذلك لا يستطيع أحد الدخول الآن.\n\n" +
+  "افتحي Firebase Console ← Authentication ← Sign-in method، وفعّلي " +
+  "Email/Password، ثم أعيدي المحاولة.";
+
+function isAuthProviderDisabled(error: unknown): boolean {
+  const code = errorCode(error);
+  if (code === "auth/configuration-not-found" || code === "auth/operation-not-allowed") {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /CONFIGURATION_NOT_FOUND|configuration-not-found|OPERATION_NOT_ALLOWED/i.test(
+    message
+  );
+}
+
 function authErrorMessage(error: unknown): string {
+  if (isAuthProviderDisabled(error)) return AUTH_NOT_ENABLED_MESSAGE;
+
   switch (errorCode(error)) {
     case "auth/invalid-credential":
     case "auth/invalid-login-credentials":
     case "auth/user-not-found":
     case "auth/wrong-password":
-      return "الرقم الوظيفي أو كلمة المرور غير صحيحة";
+      return "الرقم الوظيفي أو كلمة المرور أو رمز الدخول غير صحيح";
     case "auth/too-many-requests":
       return "محاولات تسجيل دخول كثيرة، حاولي بعد قليل";
     case "auth/network-request-failed":
       return "تعذر الاتصال بالخادم، تحققي من اتصال الإنترنت";
-    case "auth/operation-not-allowed":
-      return "تسجيل الدخول غير مفعّل في Firebase — يجب تفعيل Email/Password من وحدة التحكم";
+
     case "auth/email-already-in-use":
       return "هذا الرقم الوظيفي لديه حساب بالفعل";
     case "auth/weak-password":
@@ -128,76 +155,139 @@ export async function findUserProfile(user: FirebaseUser): Promise<AppUser> {
 
   const employeeId = employeeIdFromEmail(user.email);
   const legacy = employeeId ? await findByEmployeeId(employeeId) : null;
-  if (!legacy) {
-    throw new Error("لا يوجد ملف تعريف مرتبط بهذا الحساب، راجعي الإدارة");
+  if (legacy) return legacy;
+
+  // An administrator created in the Firebase console has no profile yet. The
+  // rules let her own account create it, so the first admin can bootstrap
+  // herself without any password shortcut in the app.
+  if (employeeId && isAdminEmployeeId(employeeId) && !PREVIEW_READ_ONLY) {
+    const now = new Date().toISOString();
+    const payload = {
+      full_name: "مدير النظام",
+      employee_id: employeeId,
+      user_type: "admin" as UserType,
+      created_at: now,
+      auth_uid: user.uid,
+    };
+    await setDoc(doc(db, "users", user.uid), payload);
+    return toUser(user.uid, payload);
   }
-  return legacy;
+
+  throw new Error("لا يوجد ملف تعريف مرتبط بهذا الحساب، راجعي الإدارة");
 }
 
-export interface SignInResult {
-  user: AppUser;
-  /** The teacher signed in with her employee number and must set a password. */
-  mustChangePassword: boolean;
+export type LoginCodeState = "none" | "valid" | "expired";
+
+/** Whether the account still has to trade an issued code for a password. */
+export function loginCodeState(
+  user: Pick<AppUser, "must_change_password" | "login_code_expires_at">
+): LoginCodeState {
+  if (!user.must_change_password) return "none";
+  const expires = user.login_code_expires_at ?? "";
+  const time = Date.parse(expires);
+  if (!expires || Number.isNaN(time)) return "valid";
+  return time < Date.now() ? "expired" : "valid";
+}
+
+function randomLoginCode(): string {
+  const bytes = new Uint8Array(LOGIN_CODE_LENGTH);
+  const cryptoObject = (
+    globalThis as { crypto?: { getRandomValues?: (values: Uint8Array) => void } }
+  ).crypto;
+  if (cryptoObject?.getRandomValues) {
+    cryptoObject.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  // 256 is a multiple of the alphabet length, so the modulo has no bias.
+  let code = "";
+  for (const byte of bytes) {
+    code += LOGIN_CODE_ALPHABET[byte % LOGIN_CODE_ALPHABET.length];
+  }
+  return code;
+}
+
+export interface LoginCodeResult {
+  employeeId: string;
+  /** Shown once to the admin, then never stored anywhere. */
+  code: string;
+  expiresAt: string;
 }
 
 /**
- * A teacher whose profile predates Firebase Authentication has no password
- * yet. Creating her account on her first attempt keeps the migration in the
- * app: she types her employee number once and is then forced to change it.
+ * Issues a one-time login code for a teacher. The code becomes the account's
+ * temporary password, so knowing an employee number alone opens nothing; the
+ * admin hands the code to its owner, who must replace it immediately.
+ *
+ * The account is created on a helper Firebase app (see `createProvisioningAuth`)
+ * so the admin's own session is untouched. Admins may update any profile, which
+ * is how the "owes a password" marker is recorded.
  */
-async function activateLegacyAccount(employeeId: string): Promise<FirebaseUser> {
+export async function generateLoginCode(
+  employeeId: string
+): Promise<LoginCodeResult> {
+  assertWritesAllowed();
+  const trimmed = employeeId.trim().toLowerCase();
+  if (!trimmed) throw new Error("يرجى تحديد الرقم الوظيفي");
+
+  const profile = await findByEmployeeId(trimmed);
+  if (!profile) {
+    throw new Error("لا يوجد ملف تعريف بهذا الرقم الوظيفي — أضيفي المعلمة أولاً");
+  }
+
+  const code = randomLoginCode();
+  const now = new Date();
+  const expiresAt = new Date(
+    now.getTime() + LOGIN_CODE_VALID_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const provisioner = createProvisioningAuth();
   let credential;
   try {
     credential = await createUserWithEmailAndPassword(
-      auth,
-      emailForEmployeeId(employeeId),
-      initialPasswordFor(employeeId)
+      provisioner.auth,
+      emailForEmployeeId(trimmed),
+      code
     );
   } catch (error) {
+    await provisioner.dispose();
     if (errorCode(error) === "auth/email-already-in-use") {
       throw new Error(
-        "هذا الرقم الوظيفي مسجّل بكلمة مرور أخرى — أدخلي كلمة المرور الخاصة بك أو راجعي الإدارة"
+        "هذا الحساب مفعّل بكلمة مرور بالفعل، ولا يمكن إصدار رمز جديد له — احذفي حسابه من وحدة تحكم Firebase لإعادة إصدار رمز"
       );
     }
     throw new Error(authErrorMessage(error));
   }
 
-  const now = new Date().toISOString();
-  const uid = credential.user.uid;
-
   try {
-    const existing = await findByEmployeeId(employeeId);
-    if (existing) {
-      await updateDoc(doc(db, "users", existing.id), {
-        auth_uid: uid,
-        updated_at: now,
-      });
-      return credential.user;
-    }
-
-    if (isAdminEmployeeId(employeeId)) {
-      await setDoc(doc(db, "users", uid), {
-        full_name: "مدير النظام",
-        employee_id: employeeId,
-        user_type: "admin" as UserType,
-        created_at: now,
-        auth_uid: uid,
-      });
-      return credential.user;
-    }
+    await updateDoc(doc(db, "users", profile.id), {
+      must_change_password: true,
+      login_code_issued_at: now.toISOString(),
+      login_code_expires_at: expiresAt,
+      auth_uid: credential.user.uid,
+      updated_at: now.toISOString(),
+    });
   } catch (error) {
-    // Leave no half-linked account behind if the profile step fails.
-    await signOut(auth).catch(() => undefined);
-    throw error;
+    // No code must survive that its owner was never told about.
+    await deleteUser(credential.user).catch(() => undefined);
+    await provisioner.dispose();
+    throw new Error(
+      `تعذر حفظ رمز الدخول في قاعدة البيانات: ${
+        error instanceof Error ? error.message : "خطأ غير متوقع"
+      }`
+    );
   }
 
-  // No profile and not an admin: this number does not belong to the school, so
-  // the account just created is removed again rather than left orphaned.
-  await deleteUser(credential.user).catch(() => undefined);
-  await signOut(auth).catch(() => undefined);
-  throw new Error(
-    "هذا الرقم الوظيفي غير موجود في النظام — استخدمي «إنشاء حساب جديد» أولاً"
-  );
+  await provisioner.dispose();
+  return { employeeId: trimmed, code, expiresAt };
+}
+
+export interface SignInResult {
+  user: AppUser;
+  /** The account signed in with an issued code and must set a password. */
+  mustChangePassword: boolean;
 }
 
 export async function signInWithPassword(
@@ -206,11 +296,9 @@ export async function signInWithPassword(
 ): Promise<SignInResult> {
   const trimmed = employeeId.trim();
   if (!trimmed) throw new Error("يرجى إدخال الرقم الوظيفي");
-  if (!password) throw new Error("يرجى إدخال كلمة المرور");
+  if (!password) throw new Error("يرجى إدخال كلمة المرور أو رمز الدخول");
 
-  const usingInitialPassword = isInitialPassword(password, trimmed);
   let firebaseUser: FirebaseUser;
-
   try {
     const credential = await signInWithEmailAndPassword(
       auth,
@@ -219,27 +307,39 @@ export async function signInWithPassword(
     );
     firebaseUser = credential.user;
   } catch (error) {
-    const code = errorCode(error);
-    const accountMissing =
-      usingInitialPassword &&
-      (code === "auth/invalid-credential" ||
-        code === "auth/invalid-login-credentials" ||
-        code === "auth/user-not-found");
-    if (!accountMissing) throw new Error(authErrorMessage(error));
-    firebaseUser = await activateLegacyAccount(trimmed);
+    // No account is ever created from the login screen: a teacher's account
+    // exists only once an admin has issued her a code.
+    throw new Error(authErrorMessage(error));
   }
 
   try {
     const user = await findUserProfile(firebaseUser);
-    return { user, mustChangePassword: usingInitialPassword };
+    const state = loginCodeState(user);
+
+    if (state === "expired") {
+      throw new Error(
+        "انتهت صلاحية رمز الدخول — اطلبي من الإدارة إصدار رمز جديد"
+      );
+    }
+
+    if (state === "valid") {
+      // The code can still be reused until it is replaced, but the account
+      // never reaches the app before the teacher has chosen her own password.
+      await updateDoc(doc(db, "users", user.id), {
+        login_code_used_at: new Date().toISOString(),
+      }).catch(() => undefined);
+      return { user, mustChangePassword: true };
+    }
+
+    return { user, mustChangePassword: false };
   } catch (error) {
-    // Do not leave a half-signed-in session without a profile behind.
+    // Do not leave a half-signed-in session behind (expired code, no profile).
     await signOut(auth).catch(() => undefined);
     throw error;
   }
 }
 
-/** Replaces the password of the signed-in account (forced for new/legacy ones). */
+/** Replaces the password of the signed-in account (forced after a code login). */
 export async function changePassword(newPassword: string): Promise<void> {
   const current = auth.currentUser;
   if (!current) throw new Error("انتهت الجلسة، يرجى تسجيل الدخول من جديد");
@@ -247,10 +347,11 @@ export async function changePassword(newPassword: string): Promise<void> {
     throw new Error("كلمة المرور يجب أن تكون ٦ أحرف على الأقل");
   }
   const employeeId = signedInEmployeeId();
-  if (employeeId && newPassword.trim().toLowerCase() === employeeId) {
-    throw new Error("اختاري كلمة مرور مختلفة عن رقمك الوظيفي");
-  }
-  if (employeeId && newPassword.trim() === initialPasswordFor(employeeId)) {
+  if (
+    employeeId &&
+    (newPassword.trim().toLowerCase() === employeeId ||
+      newPassword.trim() === employeeId)
+  ) {
     throw new Error("اختاري كلمة مرور مختلفة عن رقمك الوظيفي");
   }
   try {
@@ -258,51 +359,17 @@ export async function changePassword(newPassword: string): Promise<void> {
   } catch (error) {
     throw new Error(authErrorMessage(error));
   }
-}
 
-export async function registerTeacher(
-  fullName: string,
-  employeeId: string,
-  password: string
-): Promise<AppUser> {
-  assertWritesAllowed();
-  const name = fullName.trim();
-  const trimmed = employeeId.trim();
-  if (!trimmed) throw new Error("يرجى إدخال الرقم الوظيفي");
-  if (!name) throw new Error("يرجى إدخال الاسم الكامل");
-  if (password.length < 6) throw new Error("كلمة المرور يجب أن تكون ٦ أحرف على الأقل");
-
-  let credential;
+  // The code has served its purpose; the account no longer owes a change.
   try {
-    credential = await createUserWithEmailAndPassword(
-      auth,
-      emailForEmployeeId(trimmed),
-      password
-    );
-  } catch (error) {
-    throw new Error(authErrorMessage(error));
-  }
-
-  const now = new Date().toISOString();
-  const uid = credential.user.uid;
-
-  // Teachers who already have a profile keep it; the account is simply linked.
-  const existing = await findByEmployeeId(trimmed);
-  if (existing) {
-    await updateDoc(doc(db, "users", existing.id), {
-      auth_uid: uid,
-      updated_at: now,
+    const profile = await findUserProfile(current);
+    await updateDoc(doc(db, "users", profile.id), {
+      must_change_password: false,
+      login_code_used_at: new Date().toISOString(),
+      login_code_expires_at: deleteField(),
+      updated_at: new Date().toISOString(),
     });
-    return existing;
+  } catch {
+    // The password itself changed; a stale marker only means one extra change.
   }
-
-  const payload = {
-    full_name: name,
-    employee_id: trimmed,
-    user_type: (isAdminEmployeeId(trimmed) ? "admin" : "teacher") as UserType,
-    created_at: now,
-    auth_uid: uid,
-  };
-  await setDoc(doc(db, "users", uid), payload);
-  return { id: uid, ...payload };
 }

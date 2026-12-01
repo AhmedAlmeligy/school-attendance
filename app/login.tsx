@@ -238,7 +238,7 @@ export default function LoginScreen() {
             lineHeight: 20,
           }}
         >
-          أدخلي رقمك الوظيفي وكلمة المرور للمتابعة إلى حسابك.
+          أدخلي رقمك الوظيفي وكلمة المرور أو رمز الدخول للمتابعة إلى حسابك.
         </Text>
 
         <Card>
@@ -253,12 +253,13 @@ export default function LoginScreen() {
           />
 
           <Field
-            label="كلمة المرور"
-            placeholder="أدخلي كلمة المرور"
+            label="كلمة المرور أو رمز الدخول"
+            placeholder="كلمة المرور أو الرمز من الإدارة"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
             autoCapitalize="none"
+            autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={handleLogin}
           />
@@ -272,8 +273,9 @@ export default function LoginScreen() {
               marginBottom: spacing.xs,
             }}
           >
-            إن كان لديك حساب قديم: اكتبي رقمك الوظيفي في الحقلين معاً، وسيُطلب منك
-            اختيار كلمة مرور جديدة.
+            الدخول الأول للمعلمة يتم برمز دخول تصدره الإدارة (صالح ٧ أيام ويُستخدم مرة
+            واحدة). بعد إدخاله تُطلب منها كلمة مرور خاصة بها. رقمك الوظيفي وحده لا يفتح
+            حسابك.
           </Text>
 
           <PrimaryButton
@@ -332,24 +334,6 @@ export default function LoginScreen() {
           </View>
         ) : null}
 
-        <Pressable
-          onPress={() => router.push("/register")}
-          style={({ pressed }) => ({
-            marginTop: spacing.xs,
-            paddingVertical: 13,
-            borderRadius: radius.sm,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface,
-            alignItems: "center",
-            opacity: pressed ? 0.7 : 1,
-          })}
-        >
-          <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>
-            ➕ إنشاء حساب جديد للمعلمة
-          </Text>
-        </Pressable>
-
         <Text
           style={{
             color: colors.textMuted,
@@ -358,7 +342,7 @@ export default function LoginScreen() {
             marginTop: spacing.lg,
           }}
         >
-          الإصدار 1.0.4 · مدرسة المعبيلة الشمالية
+          الإصدار 1.0.5 · مدرسة المعبيلة الشمالية
         </Text>
       </KeyboardAvoidingView>
     </Screen>

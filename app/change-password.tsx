@@ -9,8 +9,8 @@ import { changePassword, signedInEmployeeId } from "@/services/authService";
 import { radius, spacing } from "@/theme";
 
 /**
- * Shown after a teacher's first sign-in with her employee number, and for as
- * long as she has not replaced it with a password of her own.
+ * Shown after a teacher signs in with the one-time code an admin issued her:
+ * the account stays on this screen until she has set her own password.
  */
 export default function ChangePasswordScreen() {
   const router = useRouter();
@@ -84,8 +84,8 @@ export default function ChangePasswordScreen() {
             lineHeight: 20,
           }}
         >
-          دخلتِ برقمك الوظيفي للمرة الأولى. لتأمين حسابك، لا بد من استبداله بكلمة مرور
-          خاصة بك قبل استخدام النظام.
+          دخلتِ برمز الدخول الذي أصدرته الإدارة. لتأمين حسابك، اختاري كلمة مرور خاصة بك
+          الآن، ولا يمكنك فتح النظام قبل ذلك.
         </Text>
       </View>
 
