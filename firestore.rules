@@ -24,12 +24,19 @@ service cloud.firestore {
       ];
     }
 
+    // The employee number behind the caller's account. A password reset moves
+    // the account to a new address (`16179361.m9k2z1@...`), so only the part
+    // before the first dot identifies the employee.
+    function accountEmployeeId() {
+      return email().split('@')[0].split('[.]')[0];
+    }
+
     // A document belongs to the caller when its employee_id is the caller's
-    // account name. Documents without employee_id belong to nobody.
+    // employee number. Documents without employee_id belong to nobody.
     function ownsEmployeeId(employeeId) {
       return signedIn()
         && employeeId is string
-        && email() == employeeId.lower() + '@school-attendance.local';
+        && accountEmployeeId() == employeeId.lower();
     }
 
     function ownsEmployeeData(data) {
@@ -42,6 +49,15 @@ service cloud.firestore {
     // and this fallback cannot be proven from a query filter.
     function ownsLegacyData(data) {
       return ownsEmployeeId(data.get('employee_id', data.get('user_id', '')));
+    }
+
+    // The login screen has to learn which address currently opens an account
+    // before it can authenticate, so this one collection is readable without
+    // signing in. It holds employee numbers and the synthetic addresses
+    // derived from them, never a password or a code.
+    match /directory/{employeeId} {
+      allow get: if true;
+      allow list, write: if isAdmin();
     }
 
     match /users/{userId} {

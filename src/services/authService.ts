@@ -33,6 +33,12 @@ import { assertWritesAllowed, PREVIEW_READ_ONLY } from "@/config/preview";
 const AUTH_EMAIL_DOMAIN = "school-attendance.local";
 
 /**
+ * Where the admin records the sign-in address a reset gave a teacher. Only this
+ * address is written here; the login screen reads it before it can authenticate.
+ */
+const DIRECTORY_COLLECTION = "directory";
+
+/**
  * The school's administrator accounts. Keep this in step with `isAdmin()` in
  * firestore.rules: the rules decide what an account may read and write, this
  * list decides which profile a new account receives.
@@ -58,7 +64,10 @@ export function emailForEmployeeId(employeeId: string): string {
 
 function employeeIdFromEmail(email: string | null): string {
   if (!email) return "";
-  return email.split("@")[0]?.trim() ?? "";
+  const localPart = email.split("@")[0]?.trim() ?? "";
+  // A reset account carries a generation suffix (`16179361.m9k2z1`), so only
+  // the part before the first dot is the employee number.
+  return localPart.split(".")[0] ?? localPart;
 }
 
 /** The employee number of the signed-in account, for screens without a user. */
@@ -189,8 +198,8 @@ export function loginCodeState(
   return time < Date.now() ? "expired" : "valid";
 }
 
-function randomLoginCode(): string {
-  const bytes = new Uint8Array(LOGIN_CODE_LENGTH);
+function randomFromAlphabet(length: number): string {
+  const bytes = new Uint8Array(length);
   const cryptoObject = (
     globalThis as { crypto?: { getRandomValues?: (values: Uint8Array) => void } }
   ).crypto;
@@ -202,11 +211,43 @@ function randomLoginCode(): string {
     }
   }
   // 256 is a multiple of the alphabet length, so the modulo has no bias.
-  let code = "";
+  let value = "";
   for (const byte of bytes) {
-    code += LOGIN_CODE_ALPHABET[byte % LOGIN_CODE_ALPHABET.length];
+    value += LOGIN_CODE_ALPHABET[byte % LOGIN_CODE_ALPHABET.length];
   }
-  return code;
+  return value;
+}
+
+function randomLoginCode(): string {
+  return randomFromAlphabet(LOGIN_CODE_LENGTH);
+}
+
+/**
+ * A teacher who replaced her code with a password cannot be given another one:
+ * only the Admin SDK can change somebody else's password, and this app has no
+ * server. What an admin can do without one is create an account. A reset
+ * therefore gives her a new sign-in address (her employee number plus a
+ * generation suffix) whose password is the new code; the old address keeps the
+ * password nobody remembers and is never used again.
+ */
+function resetAuthEmail(employeeId: string): string {
+  const generation = `${Date.now().toString(36)}${randomFromAlphabet(3)}`.toLowerCase();
+  return `${employeeId}.${generation}@${AUTH_EMAIL_DOMAIN}`;
+}
+
+/** The address that currently opens this employee's account. */
+async function currentAuthEmail(employeeId: string): Promise<string> {
+  const fallback = emailForEmployeeId(employeeId);
+  try {
+    const snapshot = await getDoc(
+      doc(db, DIRECTORY_COLLECTION, employeeId.trim().toLowerCase())
+    );
+    const saved = snapshot.exists() ? String(snapshot.data().auth_email ?? "") : "";
+    return saved || fallback;
+  } catch {
+    // Unreadable (offline): the account is still on its original address.
+    return fallback;
+  }
 }
 
 export interface LoginCodeResult {
@@ -214,12 +255,19 @@ export interface LoginCodeResult {
   /** Shown once to the admin, then never stored anywhere. */
   code: string;
   expiresAt: string;
+  /** The account already had a password, which this code replaced. */
+  reset: boolean;
 }
 
 /**
- * Issues a one-time login code for a teacher. The code becomes the account's
- * temporary password, so knowing an employee number alone opens nothing; the
- * admin hands the code to its owner, who must replace it immediately.
+ * Issues a one-time login code for a teacher, and doubles as the only reset path
+ * the app has: an account that already holds a forgotten password is given a
+ * fresh sign-in address with this code as its password (see `resetAuthEmail`),
+ * so no server or Admin SDK is needed.
+ *
+ * The code becomes the account's temporary password, so knowing an employee
+ * number alone opens nothing; the admin hands the code to its owner, who must
+ * replace it immediately.
  *
  * The account is created on a helper Firebase app (see `createProvisioningAuth`)
  * so the admin's own session is untouched. Admins may update any profile, which
@@ -244,24 +292,43 @@ export async function generateLoginCode(
   ).toISOString();
 
   const provisioner = createProvisioningAuth();
+  let email = emailForEmployeeId(trimmed);
+  let reset = false;
   let credential;
   try {
-    credential = await createUserWithEmailAndPassword(
-      provisioner.auth,
-      emailForEmployeeId(trimmed),
-      code
-    );
+    credential = await createUserWithEmailAndPassword(provisioner.auth, email, code);
   } catch (error) {
-    await provisioner.dispose();
-    if (errorCode(error) === "auth/email-already-in-use") {
-      throw new Error(
-        "هذا الحساب مفعّل بكلمة مرور بالفعل، ولا يمكن إصدار رمز جديد له — احذفي حسابه من وحدة تحكم Firebase لإعادة إصدار رمز"
-      );
+    if (errorCode(error) !== "auth/email-already-in-use") {
+      await provisioner.dispose();
+      throw new Error(authErrorMessage(error));
     }
-    throw new Error(authErrorMessage(error));
+    // The account is already activated with a password. Nothing in the client
+    // SDK can replace it, but a new account can be created, so the reset moves
+    // the teacher's sign-in to a new address instead.
+    reset = true;
+    email = resetAuthEmail(trimmed);
+    try {
+      credential = await createUserWithEmailAndPassword(
+        provisioner.auth,
+        email,
+        code
+      );
+    } catch (retryError) {
+      await provisioner.dispose();
+      throw new Error(authErrorMessage(retryError));
+    }
   }
 
   try {
+    if (reset) {
+      // Without this record the login screen would keep using the address whose
+      // password the teacher lost.
+      await setDoc(doc(db, DIRECTORY_COLLECTION, trimmed), {
+        employee_id: trimmed,
+        auth_email: email,
+        updated_at: now.toISOString(),
+      });
+    }
     await updateDoc(doc(db, "users", profile.id), {
       must_change_password: true,
       login_code_issued_at: now.toISOString(),
@@ -281,7 +348,7 @@ export async function generateLoginCode(
   }
 
   await provisioner.dispose();
-  return { employeeId: trimmed, code, expiresAt };
+  return { employeeId: trimmed, code, expiresAt, reset };
 }
 
 export interface SignInResult {
@@ -302,7 +369,7 @@ export async function signInWithPassword(
   try {
     const credential = await signInWithEmailAndPassword(
       auth,
-      emailForEmployeeId(trimmed),
+      await currentAuthEmail(trimmed),
       password
     );
     firebaseUser = credential.user;

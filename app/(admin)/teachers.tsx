@@ -314,7 +314,7 @@ export default function TeachersScreen() {
             <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>
               {issuingFor === summary.employee_id
                 ? "جاري إصدار الرمز..."
-                : "إصدار رمز دخول لمرة واحدة"}
+                : "رمز دخول أو إعادة تعيين كلمة المرور"}
             </Text>
           </Pressable>
 
@@ -508,6 +508,20 @@ export default function TeachersScreen() {
             <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 2, textAlign: "right" }}>
               الرقم الوظيفي: {issuedCode?.employeeId}
             </Text>
+            {issuedCode?.reset ? (
+              <Text
+                style={{
+                  color: colors.late,
+                  fontSize: 11.5,
+                  marginTop: 4,
+                  textAlign: "right",
+                  lineHeight: 18,
+                }}
+              >
+                كان للحساب كلمة مرور سابقة، ولم تعد تفتحه. صار الرمز أدناه هو مفتاح
+                الدخول الجديد.
+              </Text>
+            ) : null}
 
             <View
               style={{
