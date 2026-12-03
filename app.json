@@ -2,7 +2,7 @@
   "expo": {
     "name": "School Attendance",
     "slug": "school-attendance",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "scheme": "schoolattendance",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.school.attendance",
-      "versionCode": 9,
+      "versionCode": 10,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",

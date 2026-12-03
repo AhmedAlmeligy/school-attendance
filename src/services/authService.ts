@@ -82,6 +82,7 @@ function toUser(id: string, data: Record<string, unknown>): AppUser {
     employee_id: String(data.employee_id ?? ""),
     user_type: (data.user_type as UserType) ?? "teacher",
     created_at: data.created_at ? String(data.created_at) : undefined,
+    auth_uid: data.auth_uid ? String(data.auth_uid) : undefined,
     must_change_password: data.must_change_password === true,
     login_code_expires_at: data.login_code_expires_at
       ? String(data.login_code_expires_at)
@@ -91,6 +92,23 @@ function toUser(id: string, data: Record<string, unknown>): AppUser {
       : undefined,
   };
 }
+
+/**
+ * A reset moves the employee to a newer account and stamps its uid on the
+ * profile. The account it replaced keeps its old password, so every session has
+ * to prove it is the stamped one before it may act. Profiles written before the
+ * stamp existed carry no `auth_uid` and stay trusted.
+ */
+export function isReplacedAccount(
+  profile: Pick<AppUser, "auth_uid">,
+  uid: string
+): boolean {
+  return Boolean(profile.auth_uid) && profile.auth_uid !== uid;
+}
+
+export const ACCOUNT_REPLACED_MESSAGE =
+  "أُعيد تعيين حساب هذا الرقم الوظيفي، ولم تعد كلمة المرور القديمة تفتحه. " +
+  "اطلبي من الإدارة رمز دخول جديداً.";
 
 function errorCode(error: unknown): string {
   return typeof error === "object" && error && "code" in error
@@ -381,6 +399,11 @@ export async function signInWithPassword(
 
   try {
     const user = await findUserProfile(firebaseUser);
+    if (isReplacedAccount(user, firebaseUser.uid)) {
+      // The old password still authenticates; the account is no longer the one
+      // the profile names, so the session is refused and signed out below.
+      throw new Error(ACCOUNT_REPLACED_MESSAGE);
+    }
     const state = loginCodeState(user);
 
     if (state === "expired") {
@@ -421,6 +444,13 @@ export async function changePassword(newPassword: string): Promise<void> {
   ) {
     throw new Error("اختاري كلمة مرور مختلفة عن رقمك الوظيفي");
   }
+  // A reset moves the employee to a newer account; the one it replaced must not
+  // be able to set itself a password and carry on.
+  const profile = await findUserProfile(current);
+  if (isReplacedAccount(profile, current.uid)) {
+    throw new Error(ACCOUNT_REPLACED_MESSAGE);
+  }
+
   try {
     await updatePassword(current, newPassword);
   } catch (error) {
@@ -429,7 +459,6 @@ export async function changePassword(newPassword: string): Promise<void> {
 
   // The code has served its purpose; the account no longer owes a change.
   try {
-    const profile = await findUserProfile(current);
     await updateDoc(doc(db, "users", profile.id), {
       must_change_password: false,
       login_code_used_at: new Date().toISOString(),

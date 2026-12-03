@@ -43,6 +43,16 @@ service cloud.firestore {
       return ownsEmployeeId(data.employee_id);
     }
 
+    // A reset stamps the uid of the account it moved the employee to. Only that
+    // account may rewrite the profile; the replaced one keeps its old password
+    // but cannot touch what says who it is. Reading stays open to the employee
+    // so the app can explain the rejection instead of failing opaquely. Profiles
+    // written before the stamp existed have no auth_uid and stay trusted.
+    function isCurrentAccount(data) {
+      return data.get('auth_uid', '') == ''
+        || data.get('auth_uid', '') == request.auth.uid;
+    }
+
     // For single-document reads and deletes only: older attendance rows carry
     // only `user_id` (the employee number) and no `employee_id`. Kept out of
     // the `list` rules on purpose — a query has to satisfy them symbolically,
@@ -72,11 +82,14 @@ service cloud.firestore {
       allow create: if signedIn()
         && userId == request.auth.uid
         && ownsEmployeeData(request.resource.data)
+        && request.resource.data.get('auth_uid', '') == request.auth.uid
         && (request.resource.data.user_type == 'teacher'
             || (isAdmin() && request.resource.data.user_type == 'admin'));
       allow update: if isAdmin()
         || (signedIn()
             && ownsEmployeeData(resource.data)
+            && isCurrentAccount(resource.data)
+            && request.resource.data.get('auth_uid', '') == resource.data.get('auth_uid', '')
             && request.resource.data.employee_id == resource.data.employee_id
             && request.resource.data.user_type == resource.data.user_type);
       allow delete: if isAdmin();

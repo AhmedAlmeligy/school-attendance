@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import { auth } from "@/config/firebase";
-import { findUserProfile } from "@/services/authService";
+import { findUserProfile, isReplacedAccount } from "@/services/authService";
 import { AppUser } from "@/types";
 
 const STORAGE_KEY = "auth_user";
@@ -40,6 +40,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const profile = await findUserProfile(firebaseUser);
+        if (isReplacedAccount(profile, firebaseUser.uid)) {
+          // A reset gave this employee a new account. The old password still
+          // signs in to Firebase, so end the restored session here as well.
+          await signOut(auth).catch(() => undefined);
+          if (active) setUser(null);
+          await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
+          return;
+        }
         if (!active) return;
         setUser(profile);
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
