@@ -7,9 +7,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 
 const ADMIN_PAGES: PagerPage[] = [
-  { route: "/(admin)", path: "/" },
   { route: "/(admin)/teachers", path: "/teachers" },
   { route: "/(admin)/reports", path: "/reports" },
+  { route: "/(admin)", path: "/" },
   { route: "/(admin)/notifications", path: "/notifications" },
   { route: "/(admin)/assembly-schedule", path: "/assembly-schedule" },
 ];
@@ -45,13 +45,6 @@ export default function AdminLayout() {
           }}
         >
           <Tabs.Screen
-            name="index"
-            options={{
-              title: "الرئيسية",
-              tabBarIcon: ({ focused }) => <TabIcon icon="🏠" focused={focused} />,
-            }}
-          />
-          <Tabs.Screen
             name="teachers"
             options={{
               title: "المعلمات",
@@ -63,6 +56,13 @@ export default function AdminLayout() {
             options={{
               title: "التقارير",
               tabBarIcon: ({ focused }) => <TabIcon icon="📊" focused={focused} />,
+            }}
+          />
+          <Tabs.Screen
+            name="index"
+            options={{
+              title: "الرئيسية",
+              tabBarIcon: ({ focused }) => <TabIcon icon="🏠" focused={focused} />,
             }}
           />
           <Tabs.Screen
