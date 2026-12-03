@@ -308,7 +308,7 @@ export default function LoginScreen() {
             marginTop: spacing.lg,
           }}
         >
-          الإصدار 1.0.9 · مدرسة المعبيلة الشمالية
+          الإصدار 1.0.10 · مدرسة المعبيلة الشمالية
         </Text>
       </KeyboardAvoidingView>
     </Screen>

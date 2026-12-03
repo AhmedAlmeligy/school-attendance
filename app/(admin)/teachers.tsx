@@ -21,7 +21,6 @@ import {
   recordManualAbsence,
 } from "@/services/attendanceService";
 import { getTeachers, getTeachersWithStats } from "@/services/userService";
-import { generateLoginCode, LoginCodeResult } from "@/services/authService";
 import { radius, spacing } from "@/theme";
 import { TeacherSummary } from "@/types";
 import {
@@ -40,8 +39,6 @@ export default function TeachersScreen() {
   const [absenceTarget, setAbsenceTarget] = useState<TeacherSummary | null>(null);
   const [absenceDate, setAbsenceDate] = useState(todayISO());
   const [savingAbsence, setSavingAbsence] = useState(false);
-  const [issuingFor, setIssuingFor] = useState<string | null>(null);
-  const [issuedCode, setIssuedCode] = useState<LoginCodeResult | null>(null);
 
   const absenceDates = useMemo(
     () =>
@@ -80,22 +77,6 @@ export default function TeachersScreen() {
       summary.full_name.includes(term) || summary.employee_id.includes(term)
     );
   });
-
-  async function issueLoginCode(teacher: TeacherSummary) {
-    setIssuingFor(teacher.employee_id);
-    try {
-      const result = await generateLoginCode(teacher.employee_id);
-      setIssuedCode(result);
-      await teachersQuery.refetch();
-    } catch (error) {
-      Alert.alert(
-        "تعذر إصدار رمز الدخول",
-        error instanceof Error ? error.message : "حدث خطأ غير متوقع"
-      );
-    } finally {
-      setIssuingFor(null);
-    }
-  }
 
   async function confirmManualAbsence() {
     if (!absenceTarget) return;
@@ -293,50 +274,6 @@ export default function TeachersScreen() {
             </Text>
           </Pressable>
 
-          <Pressable
-            onPress={() => issueLoginCode(summary)}
-            disabled={issuingFor === summary.employee_id}
-            style={({ pressed }) => ({
-              marginTop: spacing.xs,
-              flexDirection: "row-reverse",
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 6,
-              paddingVertical: 9,
-              borderRadius: radius.sm,
-              borderWidth: 1,
-              borderColor: `${colors.primary}33`,
-              backgroundColor: `${colors.primary}08`,
-              opacity: pressed || issuingFor === summary.employee_id ? 0.6 : 1,
-            })}
-          >
-            <Text style={{ fontSize: 13 }}>🔑</Text>
-            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>
-              {issuingFor === summary.employee_id
-                ? "جاري إصدار الرمز..."
-                : "رمز دخول أو إعادة تعيين كلمة المرور"}
-            </Text>
-          </Pressable>
-
-          {summary.must_change_password ? (
-            <Text
-              style={{
-                color: colors.late,
-                fontSize: 11,
-                textAlign: "right",
-                marginTop: 6,
-                lineHeight: 17,
-              }}
-            >
-              رمز دخول صادر ولم يُستخدم بعد
-              {summary.login_code_expires_at
-                ? ` — صالح حتى ${formatArabicDate(
-                    summary.login_code_expires_at.slice(0, 10),
-                    { day: "numeric", month: "long" }
-                  )}`
-                : ""}
-            </Text>
-          ) : null}
         </Card>
       ))}
 
@@ -481,113 +418,6 @@ export default function TeachersScreen() {
         </View>
       </Modal>
 
-      <Modal
-        visible={issuedCode !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIssuedCode(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.45)",
-            justifyContent: "center",
-            padding: spacing.lg,
-          }}
-        >
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderRadius: radius.lg,
-              padding: spacing.lg,
-            }}
-          >
-            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", textAlign: "right" }}>
-              رمز دخول لمرة واحدة
-            </Text>
-            <Text style={{ color: colors.textMuted, fontSize: 13, marginTop: 2, textAlign: "right" }}>
-              الرقم الوظيفي: {issuedCode?.employeeId}
-            </Text>
-            {issuedCode?.reset ? (
-              <Text
-                style={{
-                  color: colors.late,
-                  fontSize: 11.5,
-                  marginTop: 4,
-                  textAlign: "right",
-                  lineHeight: 18,
-                }}
-              >
-                كان للحساب كلمة مرور سابقة، ولم تعد تفتحه. صار الرمز أدناه هو مفتاح
-                الدخول الجديد.
-              </Text>
-            ) : null}
-
-            <View
-              style={{
-                marginTop: spacing.md,
-                paddingVertical: spacing.md,
-                borderRadius: radius.md,
-                backgroundColor: colors.primarySoft,
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.primary,
-                  fontSize: 26,
-                  fontWeight: "800",
-                  letterSpacing: 6,
-                }}
-              >
-                {issuedCode?.code}
-              </Text>
-            </View>
-
-            <Text
-              style={{
-                color: colors.text,
-                fontSize: 12.5,
-                marginTop: spacing.sm,
-                textAlign: "right",
-                lineHeight: 19,
-              }}
-            >
-              سلّمي هذا الرمز للمعلمة بنفسك. تكتبه في خانة كلمة المرور مرة واحدة، ثم
-              تُطلب منها كلمة مرور خاصة بها.
-            </Text>
-            <Text
-              style={{
-                color: colors.textMuted,
-                fontSize: 11.5,
-                marginTop: 4,
-                textAlign: "right",
-                lineHeight: 18,
-              }}
-            >
-              {issuedCode
-                ? `صالح حتى ${formatArabicDate(issuedCode.expiresAt.slice(0, 10), {
-                    day: "numeric",
-                    month: "long",
-                  })} — اكتبيه الآن، فلن يظهر مرة أخرى.`
-                : ""}
-            </Text>
-
-            <Pressable
-              onPress={() => setIssuedCode(null)}
-              style={{
-                marginTop: spacing.md,
-                paddingVertical: 12,
-                borderRadius: radius.sm,
-                backgroundColor: colors.primary,
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>تم</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </Screen>
   );
 }
