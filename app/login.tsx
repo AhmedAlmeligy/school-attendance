@@ -20,7 +20,7 @@ import {
   hasSavedBiometricLogin,
   savedBiometricEmployeeId,
 } from "@/services/biometricService";
-import { signInWithPassword } from "@/services/authService";
+import { loginSecretFor, signInWithEmployeeNumber } from "@/services/authService";
 import { AppUser } from "@/types";
 import { radius, shadows, spacing } from "@/theme";
 
@@ -31,7 +31,6 @@ export default function LoginScreen() {
   const notice = useNotice();
   const confirm = useConfirm();
   const [employeeId, setEmployeeId] = useState("");
-  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [biometricSubmitting, setBiometricSubmitting] = useState(false);
   const [biometric, setBiometric] = useState<{ employeeId: string; label: string } | null>(
@@ -58,7 +57,7 @@ export default function LoginScreen() {
   }
 
   /** Saved credentials keep the shortcut after the first successful sign-in. */
-  async function offerBiometricLogin(user: AppUser, currentPassword: string) {
+  async function offerBiometricLogin(user: AppUser) {
     try {
       const support = await checkBiometricSupport();
       if (!support.available) return;
@@ -69,15 +68,18 @@ export default function LoginScreen() {
       const accepted = await confirm({
         title: `تفعيل الدخول بـ${support.label}؟`,
         message:
-          "سيُحفظ هذا الدخول على جهازك فقط، وبعدها يمكنك الدخول بالبصمة دون كتابة كلمة المرور.",
+          "سيُحفظ هذا الدخول على جهازك فقط، وبعدها يمكنك الدخول بالبصمة دون كتابة رقمك الوظيفي.",
         confirmLabel: "تفعيل",
         cancelLabel: "لاحقاً",
       });
       if (!accepted) return;
-      await enableBiometricLogin(user.employee_id, currentPassword);
+      await enableBiometricLogin(
+        user.employee_id,
+        loginSecretFor(user.employee_id)
+      );
       setBiometric({ employeeId: user.employee_id, label: support.label });
     } catch {
-      // The password sign-in already succeeded; the shortcut is optional.
+      // The sign-in already succeeded; the shortcut is optional.
     }
   }
 
@@ -86,22 +88,11 @@ export default function LoginScreen() {
       void notice({ title: "بيانات ناقصة", message: "يرجى إدخال الرقم الوظيفي" });
       return;
     }
-    if (!password) {
-      void notice({ title: "بيانات ناقصة", message: "يرجى إدخال كلمة المرور" });
-      return;
-    }
     setSubmitting(true);
     try {
-      const result = await signInWithPassword(employeeId, password);
+      const result = await signInWithEmployeeNumber(employeeId);
       await login(result.user);
-      if (result.mustChangePassword) {
-        router.replace({
-          pathname: "/change-password",
-          params: { employeeId: result.user.employee_id },
-        });
-        return;
-      }
-      await offerBiometricLogin(result.user, password);
+      await offerBiometricLogin(result.user);
       router.replace(homeFor(result.user));
     } catch (error) {
       void notice({
@@ -118,7 +109,7 @@ export default function LoginScreen() {
     try {
       const credentials = await authenticateWithBiometrics();
       if (!credentials) return;
-      const result = await signInWithPassword(credentials.employeeId, credentials.password);
+      const result = await signInWithEmployeeNumber(credentials.employeeId);
       await login(result.user);
       router.replace(homeFor(result.user));
     } catch (error) {
@@ -126,7 +117,7 @@ export default function LoginScreen() {
         title: "تعذر الدخول بالبصمة",
         message: `${
           error instanceof Error ? error.message : "حدث خطأ غير متوقع"
-        }\n\nسجّلي الدخول برقمك الوظيفي وكلمة المرور.`,
+        }\n\nسجّلي الدخول برقمك الوظيفي.`,
       });
     } finally {
       setBiometricSubmitting(false);
@@ -238,7 +229,7 @@ export default function LoginScreen() {
             lineHeight: 20,
           }}
         >
-          أدخلي رقمك الوظيفي وكلمة المرور أو رمز الدخول للمتابعة إلى حسابك.
+          أدخلي رقمك الوظيفي للدخول إلى حسابك.
         </Text>
 
         <Card>
@@ -247,37 +238,11 @@ export default function LoginScreen() {
             placeholder="مثال: 16179361"
             value={employeeId}
             onChangeText={setEmployeeId}
-            keyboardType="number-pad"
-            autoCapitalize="none"
-            returnKeyType="next"
-          />
-
-          <Field
-            label="كلمة المرور أو رمز الدخول"
-            placeholder="كلمة المرور أو الرمز من الإدارة"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={handleLogin}
           />
-
-          <Text
-            style={{
-              color: colors.textMuted,
-              fontSize: 11.5,
-              textAlign: "right",
-              lineHeight: 18,
-              marginBottom: spacing.xs,
-            }}
-          >
-            الدخول الأول للمعلمة يتم برمز دخول تصدره الإدارة (صالح ٧ أيام ويُستخدم مرة
-            واحدة). بعد إدخاله تُطلب منها كلمة مرور خاصة بها. وإذا نستِ كلمة المرور،
-            تصدر لها الإدارة رمزاً جديداً بالطريقة نفسها. رقمك الوظيفي وحده لا يفتح
-            حسابك.
-          </Text>
 
           <PrimaryButton
             label="تسجيل الدخول"
@@ -343,7 +308,7 @@ export default function LoginScreen() {
             marginTop: spacing.lg,
           }}
         >
-          الإصدار 1.0.7 · مدرسة المعبيلة الشمالية
+          الإصدار 1.0.9 · مدرسة المعبيلة الشمالية
         </Text>
       </KeyboardAvoidingView>
     </Screen>

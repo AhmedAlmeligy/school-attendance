@@ -344,6 +344,10 @@ export async function generateLoginCode(
       await setDoc(doc(db, DIRECTORY_COLLECTION, trimmed), {
         employee_id: trimmed,
         auth_email: email,
+        // Ties the employee number to the account that now owns it. The
+        // attendance rules read this before letting an account write, which is
+        // what stops the account this reset replaced from checking in.
+        auth_uid: credential.user.uid,
         updated_at: now.toISOString(),
       });
     }
@@ -424,6 +428,83 @@ export async function signInWithPassword(
     return { user, mustChangePassword: false };
   } catch (error) {
     // Do not leave a half-signed-in session behind (expired code, no profile).
+    await signOut(auth).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * The password every account is created with. The login screen asks only for
+ * the employee number now, so this value is derived from that number instead of
+ * being typed. It is not a secret: knowing the number is enough to rebuild it,
+ * which is the accepted trade-off — the app no longer claims otherwise.
+ */
+export function loginSecretFor(employeeId: string): string {
+  return `sa-${employeeId.trim().toLowerCase()}-login`;
+}
+
+const WRONG_CREDENTIAL_CODES = [
+  "auth/invalid-credential",
+  "auth/invalid-login-credentials",
+  "auth/user-not-found",
+  "auth/wrong-password",
+];
+
+/**
+ * Signs in with the employee number alone. Firebase still wants a credential,
+ * so the first sign-in creates the account with the derived password and every
+ * later sign-in replays it. No account is created for a number without a
+ * profile, so a typo cannot leave an orphan account behind.
+ */
+export async function signInWithEmployeeNumber(
+  employeeId: string
+): Promise<SignInResult> {
+  const trimmed = employeeId.trim();
+  if (!trimmed) throw new Error("يرجى إدخال الرقم الوظيفي");
+
+  if (!isAdminEmployeeId(trimmed)) {
+    const profile = await findByEmployeeId(trimmed);
+    if (!profile) {
+      throw new Error("لا يوجد ملف تعريف بهذا الرقم الوظيفي — راجعي الإدارة");
+    }
+  }
+
+  const email = emailForEmployeeId(trimmed);
+  const password = loginSecretFor(trimmed);
+
+  let firebaseUser: FirebaseUser;
+  try {
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    firebaseUser = credential.user;
+  } catch (error) {
+    if (!WRONG_CREDENTIAL_CODES.includes(errorCode(error))) {
+      throw new Error(authErrorMessage(error));
+    }
+    try {
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        email,
+        password
+      );
+      firebaseUser = credential.user;
+    } catch (createError) {
+      if (errorCode(createError) === "auth/email-already-in-use") {
+        throw new Error(
+          "هذا الرقم الوظيفي مرتبط بحساب قديم لا يفتحه رقمه وحده. " +
+            "احذفي حساب هذا الرقم من Authentication ← Users في Firebase Console ثم أعيدي المحاولة."
+        );
+      }
+      throw new Error(authErrorMessage(createError));
+    }
+  }
+
+  try {
+    const user = await findUserProfile(firebaseUser);
+    if (isReplacedAccount(user, firebaseUser.uid)) {
+      throw new Error(ACCOUNT_REPLACED_MESSAGE);
+    }
+    return { user, mustChangePassword: false };
+  } catch (error) {
     await signOut(auth).catch(() => undefined);
     throw error;
   }
