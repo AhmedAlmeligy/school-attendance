@@ -90,10 +90,10 @@ export default function LoginScreen() {
     }
     setSubmitting(true);
     try {
-      const result = await signInWithEmployeeNumber(employeeId);
-      await login(result.user);
-      await offerBiometricLogin(result.user);
-      router.replace(homeFor(result.user));
+      const user = await signInWithEmployeeNumber(employeeId);
+      await login(user);
+      await offerBiometricLogin(user);
+      router.replace(homeFor(user));
     } catch (error) {
       void notice({
         title: "خطأ في تسجيل الدخول",
@@ -109,9 +109,9 @@ export default function LoginScreen() {
     try {
       const credentials = await authenticateWithBiometrics();
       if (!credentials) return;
-      const result = await signInWithEmployeeNumber(credentials.employeeId);
-      await login(result.user);
-      router.replace(homeFor(result.user));
+      const user = await signInWithEmployeeNumber(credentials.employeeId);
+      await login(user);
+      router.replace(homeFor(user));
     } catch (error) {
       void notice({
         title: "تعذر الدخول بالبصمة",
@@ -308,7 +308,7 @@ export default function LoginScreen() {
             marginTop: spacing.lg,
           }}
         >
-          الإصدار 1.0.10 · مدرسة المعبيلة الشمالية
+          الإصدار 1.0.11 · مدرسة المعبيلة الشمالية
         </Text>
       </KeyboardAvoidingView>
     </Screen>

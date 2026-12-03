@@ -1,13 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { deleteApp, getApp, getApps, initializeApp } from "firebase/app";
-import {
-  Auth,
-  Persistence,
-  getAuth,
-  inMemoryPersistence,
-  initializeAuth,
-  signOut,
-} from "firebase/auth";
+import { getApp, getApps, initializeApp } from "firebase/app";
+import { Auth, Persistence, getAuth, initializeAuth } from "firebase/auth";
 import {
   Firestore,
   collection,
@@ -67,32 +60,6 @@ function createAuth(): Auth {
 }
 
 export const auth: Auth = createAuth();
-
-/**
- * A short-lived second Firebase app, used by the admin to create a teacher's
- * account without touching the signed-in admin session. Its credential lives in
- * memory only, so no teacher's session is ever left on the admin's device.
- */
-export function createProvisioningAuth(): {
-  auth: Auth;
-  dispose: () => Promise<void>;
-} {
-  const name = `provision-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const app = initializeApp(firebaseConfig, name);
-  let provisionAuth: Auth;
-  try {
-    provisionAuth = initializeAuth(app, { persistence: inMemoryPersistence });
-  } catch {
-    provisionAuth = getAuth(app);
-  }
-  return {
-    auth: provisionAuth,
-    dispose: async () => {
-      await signOut(provisionAuth).catch(() => undefined);
-      await deleteApp(app).catch(() => undefined);
-    },
-  };
-}
 
 export const collections = {
   users: () => collection(db, "users"),

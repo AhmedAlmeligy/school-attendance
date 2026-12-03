@@ -8,14 +8,6 @@ export interface AppUser {
   employee_id: string;
   user_type: UserType;
   created_at?: string;
-  /** The uid of the only account allowed to use this profile. */
-  auth_uid?: string;
-  /** The account still holds a one-time code and owes a password change. */
-  must_change_password?: boolean;
-  /** When the issued login code stops working (ISO date-time). */
-  login_code_expires_at?: string;
-  /** When a teacher first signed in with an issued code (ISO date-time). */
-  login_code_used_at?: string;
 }
 
 export interface AttendanceRecord {
