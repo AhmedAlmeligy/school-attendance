@@ -6,21 +6,24 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  Field,
   Header,
   LoadingState,
+  PrimaryButton,
   Screen,
   SearchField,
   Segmented,
   StatusPill,
 } from "@/components/ui";
 import { useLogout } from "@/hooks/useLogout";
+import { useConfirm, useNotice } from "@/components/ConfirmDialog";
 import { useTheme } from "@/context/ThemeContext";
 import {
   clearManualAbsence,
   getAttendanceData,
   recordManualAbsence,
 } from "@/services/attendanceService";
-import { getTeachers, getTeachersWithStats } from "@/services/userService";
+import { deleteTeacher, getTeachers, getTeachersWithStats, addTeacher } from "@/services/userService";
 import { radius, spacing } from "@/theme";
 import { TeacherSummary } from "@/types";
 import {
@@ -39,6 +42,13 @@ export default function TeachersScreen() {
   const [absenceTarget, setAbsenceTarget] = useState<TeacherSummary | null>(null);
   const [absenceDate, setAbsenceDate] = useState(todayISO());
   const [savingAbsence, setSavingAbsence] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newEmployeeId, setNewEmployeeId] = useState("");
+  const [savingAdd, setSavingAdd] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const notice = useNotice();
 
   const absenceDates = useMemo(
     () =>
@@ -144,6 +154,49 @@ export default function TeachersScreen() {
     );
   }
 
+  async function handleAddTeacher() {
+    setSavingAdd(true);
+    try {
+      await addTeacher(newName, newEmployeeId);
+      setNewName("");
+      setNewEmployeeId("");
+      setAddOpen(false);
+      await teachersQuery.refetch();
+      void notice({ title: "تم الحفظ", message: "تمت إضافة المعلمة" });
+    } catch (error) {
+      void notice({
+        title: "تعذر الإضافة",
+        message: error instanceof Error ? error.message : "حدث خطأ غير متوقع",
+      });
+    } finally {
+      setSavingAdd(false);
+    }
+  }
+
+  async function handleDeleteTeacher(summary: TeacherSummary) {
+    const accepted = await confirm({
+      title: "حذف المعلمة",
+      message: `سيُحذف ملف ${summary.full_name} نهائياً. هل تريدين المتابعة؟`,
+      confirmLabel: "حذف",
+      cancelLabel: "إلغاء",
+      destructive: true,
+    });
+    if (!accepted) return;
+    setDeletingId(summary.id);
+    try {
+      await deleteTeacher(summary.id);
+      await teachersQuery.refetch();
+      void notice({ title: "تم الحذف", message: "تم حذف المعلمة" });
+    } catch (error) {
+      void notice({
+        title: "تعذر الحذف",
+        message: error instanceof Error ? error.message : "حدث خطأ غير متوقع",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <Screen
       refreshing={teachersQuery.isFetching || attendanceQuery.isFetching}
@@ -164,6 +217,25 @@ export default function TeachersScreen() {
         onChangeText={setSearch}
         placeholder="ابحثي بالاسم أو الرقم الوظيفي"
       />
+
+      <Pressable
+        onPress={() => setAddOpen(true)}
+        style={({ pressed }) => ({
+          marginBottom: spacing.md,
+          flexDirection: "row-reverse",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 6,
+          paddingVertical: 11,
+          borderRadius: radius.sm,
+          backgroundColor: colors.primary,
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        <Text style={{ color: colors.textInverse, fontWeight: "700", fontSize: 13 }}>
+          + إضافة معلمة
+        </Text>
+      </Pressable>
 
       <Segmented<Period>
         value={period}
@@ -271,6 +343,29 @@ export default function TeachersScreen() {
               {absenceKind(summary.today) === "manual"
                 ? "مراجعة الغياب اليدوي"
                 : "تسجيل غياب يدوي"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => handleDeleteTeacher(summary)}
+            disabled={deletingId === summary.id}
+            style={({ pressed }) => ({
+              marginTop: spacing.xs,
+              flexDirection: "row-reverse",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 6,
+              paddingVertical: 8,
+              borderRadius: radius.sm,
+              borderWidth: 1,
+              borderColor: `${colors.danger}33`,
+              backgroundColor: `${colors.danger}08`,
+              opacity: pressed || deletingId === summary.id ? 0.5 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 13 }}>🗑️</Text>
+            <Text style={{ color: colors.danger, fontWeight: "700", fontSize: 12 }}>
+              {deletingId === summary.id ? "جاري الحذف..." : "حذف المعلمة"}
             </Text>
           </Pressable>
 
@@ -413,6 +508,75 @@ export default function TeachersScreen() {
                     : "تأكيد الغياب"}
                 </Text>
               </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={addOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAddOpen(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.45)",
+            justifyContent: "center",
+            padding: spacing.lg,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderRadius: radius.lg,
+              padding: spacing.lg,
+            }}
+          >
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", textAlign: "right" }}>
+              إضافة معلمة
+            </Text>
+
+            <Field
+              label="الاسم الكامل"
+              placeholder="مثال: فاطمة علي"
+              value={newName}
+              onChangeText={setNewName}
+              autoCapitalize="words"
+            />
+            <Field
+              label="الرقم الوظيفي"
+              placeholder="مثال: 16179361"
+              value={newEmployeeId}
+              onChangeText={setNewEmployeeId}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <View style={{ flexDirection: "row-reverse", gap: spacing.sm, marginTop: spacing.md }}>
+              <Pressable
+                onPress={() => setAddOpen(false)}
+                disabled={savingAdd}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: radius.sm,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ color: colors.textMuted, fontWeight: "600" }}>إلغاء</Text>
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton
+                  label={savingAdd ? "جاري الحفظ..." : "إضافة"}
+                  onPress={handleAddTeacher}
+                  loading={savingAdd}
+                  disabled={savingAdd}
+                />
+              </View>
             </View>
           </View>
         </View>

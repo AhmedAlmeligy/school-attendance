@@ -79,12 +79,22 @@ service cloud.firestore {
         || (signedIn() && userId == request.auth.uid)
         || (signedIn() && (resource == null || ownsEmployeeData(resource.data)));
       allow list: if isAdmin() || (signedIn() && ownsEmployeeData(resource.data));
-      allow create: if signedIn()
-        && userId == request.auth.uid
-        && ownsEmployeeData(request.resource.data)
-        && request.resource.data.get('auth_uid', '') == request.auth.uid
-        && (request.resource.data.user_type == 'teacher'
-            || (isAdmin() && request.resource.data.user_type == 'admin'));
+      // Admins may create any teacher (or admin) profile, including ones
+      // whose employee number is not their own. A signed-in account may also
+      // bootstrap its own admin profile on first login.
+      allow create: if
+        (isAdmin()
+          && request.resource.data.employee_id is string
+          && request.resource.data.full_name is string
+          && (request.resource.data.user_type == 'teacher'
+              || request.resource.data.user_type == 'admin'))
+        ||
+        (signedIn()
+          && userId == request.auth.uid
+          && ownsEmployeeData(request.resource.data)
+          && request.resource.data.get('auth_uid', '') == request.auth.uid
+          && request.resource.data.user_type == 'admin'
+          && isAdmin());
       allow update: if isAdmin()
         || (signedIn()
             && ownsEmployeeData(resource.data)
