@@ -1,4 +1,4 @@
-const CACHE_NAME = 'school-attendance-v1';
+const CACHE_NAME = 'school-attendance-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -15,8 +15,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // Network-first so updates always reach users; fall back to cache when offline.
+  // APK downloads are always fetched fresh (no HTTP cache) so a new release is
+  // never masked by a cached copy of an older build.
+  const isApk = /\.apk(\?|$)/i.test(event.request.url);
+  const fetchOpts = isApk ? { cache: 'no-store' } : undefined;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, fetchOpts)
       .then((response) => {
         if (response && response.status === 200 && event.request.method === 'GET') {
           const copy = response.clone();
