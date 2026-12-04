@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -44,33 +45,64 @@ export function Screen({
     alignSelf: "center" as const,
   };
 
+  // Pull-to-refresh is not available on web, so expose a manual refresh
+  // button there whenever the screen supports refreshing.
+  const refreshButton =
+    Platform.OS === "web" && onRefresh ? (
+      <Pressable
+        accessibilityLabel="تحديث"
+        onPress={onRefresh}
+        style={({ pressed }) => [
+          {
+            position: "absolute",
+            bottom: insets.bottom + 16,
+            left: 16,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.primary,
+            opacity: pressed ? 0.7 : 1,
+            elevation: 4,
+          },
+        ]}
+      >
+        <Text style={{ color: colors.textInverse, fontSize: 18 }}>🔄</Text>
+      </Pressable>
+    ) : null;
+
   if (!scroll) {
     return (
       <View style={[styles.flex, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <View style={[styles.flex, content]}>{children}</View>
+        {refreshButton}
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={[styles.flex, { backgroundColor: colors.background }]}
-      contentContainerStyle={[content, { paddingTop: insets.top + spacing.sm }]}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        onRefresh ? (
-          <RefreshControl
-            refreshing={Boolean(refreshing)}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        ) : undefined
-      }
-    >
-      {children}
-    </ScrollView>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[content, { paddingTop: insets.top + spacing.sm }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={Boolean(refreshing)}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          ) : undefined
+        }
+      >
+        {children}
+      </ScrollView>
+      {refreshButton}
+    </View>
   );
 }
 
