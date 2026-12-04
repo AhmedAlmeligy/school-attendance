@@ -25,6 +25,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   enabled: true,
   assemblyTime: "07:30",
   motivationalMessage: "اليوم يوم جديد مليء بالفرص والإنجازات! 🌟",
+  scheduledDate: new Date().toISOString().slice(0, 10),
 };
 
 export async function getAssemblySchedule(): Promise<AssemblySchedule> {
@@ -72,6 +73,9 @@ export async function getNotificationSettings(): Promise<NotificationSettings> {
       motivationalMessage: String(
         data.motivationalMessage ??
           DEFAULT_NOTIFICATION_SETTINGS.motivationalMessage
+      ),
+      scheduledDate: String(
+        data.scheduledDate ?? DEFAULT_NOTIFICATION_SETTINGS.scheduledDate
       ),
     };
   } catch {

@@ -8,6 +8,7 @@ export interface AppUser {
   employee_id: string;
   user_type: UserType;
   created_at?: string;
+  push_token?: string;
 }
 
 export interface AttendanceRecord {
@@ -47,6 +48,8 @@ export interface NotificationSettings {
   enabled: boolean;
   assemblyTime: string;
   motivationalMessage: string;
+  /** ISO date (YYYY-MM-DD) on which the next notification should be sent. */
+  scheduledDate?: string;
 }
 
 export interface AppNotification {
@@ -57,6 +60,8 @@ export interface AppNotification {
   type: "assembly_reminder" | "morning_assembly_reminder" | "motivational";
   is_read: boolean;
   created_at: string;
+  /** Optional ISO date (YYYY-MM-DD) the notification is meant for. */
+  scheduled_for?: string;
 }
 
 export interface LocationSample {

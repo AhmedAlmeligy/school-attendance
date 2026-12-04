@@ -37,6 +37,9 @@ export default function NotificationsScreen() {
   const [enabled, setEnabled] = useState(true);
   const [assemblyTime, setAssemblyTime] = useState("07:30");
   const [message, setMessage] = useState("");
+  const [scheduledDate, setScheduledDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
 
   const settingsQuery = useQuery({
     queryKey: ["notification-settings"],
@@ -52,6 +55,7 @@ export default function NotificationsScreen() {
     setEnabled(settingsQuery.data.enabled);
     setAssemblyTime(settingsQuery.data.assemblyTime);
     setMessage(settingsQuery.data.motivationalMessage);
+    if (settingsQuery.data.scheduledDate) setScheduledDate(settingsQuery.data.scheduledDate);
   }, [settingsQuery.data]);
 
   const teachers = teachersQuery.data ?? [];
@@ -62,6 +66,7 @@ export default function NotificationsScreen() {
         enabled,
         assemblyTime,
         motivationalMessage: message,
+        scheduledDate,
       }),
     onSuccess: () =>
       void notice({ title: "تم الحفظ", message: "تم حفظ إعدادات الإشعارات بنجاح!" }),
@@ -81,6 +86,7 @@ export default function NotificationsScreen() {
         title: "رسالة تحفيزية",
         message: message.trim(),
         type: "motivational",
+        scheduled_for: scheduledDate,
       });
     },
     onSuccess: (count) =>
@@ -212,6 +218,40 @@ export default function NotificationsScreen() {
             </Pressable>
           ))}
         </View>
+
+        <Text style={{ color: colors.text, fontWeight: "600", marginTop: spacing.md, marginBottom: spacing.sm, textAlign: "right" }}>
+          تاريخ إرسال الإشعار
+        </Text>
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md }}>
+          {Array.from({ length: 7 }).map((_, i) => {
+            const d = new Date();
+            d.setDate(d.getDate() + i);
+            const iso = d.toISOString().slice(0, 10);
+            const label = i === 0 ? "اليوم" : i === 1 ? "غداً" : iso.slice(5);
+            const active = iso === scheduledDate;
+            return (
+              <Pressable
+                key={iso}
+                onPress={() => setScheduledDate(iso)}
+                style={{
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm,
+                  borderRadius: radius.sm,
+                  borderWidth: 1,
+                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? colors.primary : colors.surfaceMuted,
+                }}
+              >
+                <Text style={{ color: active ? colors.textInverse : colors.text, fontWeight: "600", fontSize: 12 }}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm, textAlign: "right" }}>
+          سيتم إرسال الإشعار في: {scheduledDate}
+        </Text>
 
         <PrimaryButton
           label={sendMessage.isPending ? "جاري الإرسال..." : "إرسال الرسالة"}
