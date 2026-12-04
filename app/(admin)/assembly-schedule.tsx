@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import {
   Card,
   CardTitle,
@@ -153,6 +153,25 @@ export default function AssemblyScheduleScreen() {
             );
           })}
         </View>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: spacing.sm, marginBottom: spacing.xs, textAlign: "right" }}>
+          أو أدخل وقتاً مخصصاً (HH:MM):
+        </Text>
+        <TextInput
+          value={assemblyTime}
+          onChangeText={setAssemblyTime}
+          placeholder="08:00"
+          placeholderTextColor={colors.textMuted}
+          style={{
+            backgroundColor: colors.surfaceMuted,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: radius.sm,
+            color: colors.text,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+            textAlign: "right",
+          }}
+        />
       </Card>
 
       <Card>

@@ -171,6 +171,24 @@ export default function NotificationsScreen() {
             );
           })}
         </View>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: spacing.sm, marginBottom: spacing.xs, textAlign: "right" }}>
+          أو أدخل وقتاً مخصصاً (HH:MM):
+        </Text>
+        <TextInput
+          value={assemblyTime}
+          onChangeText={setAssemblyTime}
+          placeholder="07:30"
+          placeholderTextColor={colors.textMuted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.border,
+              color: colors.text,
+              textAlign: "right",
+            },
+          ]}
+        />
       </Card>
 
       <Card>
@@ -218,40 +236,6 @@ export default function NotificationsScreen() {
             </Pressable>
           ))}
         </View>
-
-        <Text style={{ color: colors.text, fontWeight: "600", marginTop: spacing.md, marginBottom: spacing.sm, textAlign: "right" }}>
-          تاريخ إرسال الإشعار
-        </Text>
-        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md }}>
-          {Array.from({ length: 7 }).map((_, i) => {
-            const d = new Date();
-            d.setDate(d.getDate() + i);
-            const iso = d.toISOString().slice(0, 10);
-            const label = i === 0 ? "اليوم" : i === 1 ? "غداً" : iso.slice(5);
-            const active = iso === scheduledDate;
-            return (
-              <Pressable
-                key={iso}
-                onPress={() => setScheduledDate(iso)}
-                style={{
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm,
-                  borderRadius: radius.sm,
-                  borderWidth: 1,
-                  borderColor: active ? colors.primary : colors.border,
-                  backgroundColor: active ? colors.primary : colors.surfaceMuted,
-                }}
-              >
-                <Text style={{ color: active ? colors.textInverse : colors.text, fontWeight: "600", fontSize: 12 }}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm, textAlign: "right" }}>
-          سيتم إرسال الإشعار في: {scheduledDate}
-        </Text>
 
         <PrimaryButton
           label={sendMessage.isPending ? "جاري الإرسال..." : "إرسال الرسالة"}
