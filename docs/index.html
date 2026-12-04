@@ -5,6 +5,9 @@
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <title>School Attendance</title>
+    <link rel="manifest" href="/school-attendance/manifest.json" />
+    <meta name="theme-color" content="#64318f" />
+    <link rel="apple-touch-icon" href="/school-attendance/icon.png" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       /* These styles make the body full-height */
@@ -33,5 +36,12 @@
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
   <script src="/school-attendance/_expo/static/js/web/entry-0485d62cc58731882113631de56ecd14.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/school-attendance/sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>
