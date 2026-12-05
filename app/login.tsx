@@ -278,7 +278,7 @@ export default function LoginScreen() {
               })}
             >
               <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>
-                {biometric.label === "بصمة الوجه" ? "🙂 الدخول ببصمة الوجه" : "👆 الدخول ببصمة الإصبع"}
+                {biometric.label === "بصمة الوجه" ? "🙂 الدخول بالبصمة" : "👆 الدخول ببصمة الإصبع"}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2 }}>
                 مسجّل للرقم الوظيفي {biometric.employeeId}
