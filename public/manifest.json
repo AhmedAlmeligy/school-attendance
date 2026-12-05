@@ -1,0 +1,21 @@
+{
+  "name": "School Attendance",
+  "short_name": "Attendance",
+  "description": "School attendance tracking app",
+  "start_url": "/school-attendance/",
+  "scope": "/school-attendance/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#64318f",
+  "theme_color": "#64318f",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "/school-attendance/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
