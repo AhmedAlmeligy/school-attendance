@@ -13,7 +13,9 @@ import {
   lightColors,
 } from "@/theme";
 
-const STORAGE_KEY = "admin-theme";
+// v2: the dark theme is the app's default (matching the web build), so a
+// preference saved under the old key must not keep an upgraded install light.
+const STORAGE_KEY = "admin-theme-v2";
 
 interface ThemeState {
   darkMode: boolean;
@@ -25,7 +27,7 @@ interface ThemeState {
 const ThemeContext = createContext<ThemeState | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [darkMode, setDarkModeState] = useState(false);
+  const [darkMode, setDarkModeState] = useState(true);
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
