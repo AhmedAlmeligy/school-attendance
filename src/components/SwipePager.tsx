@@ -1,14 +1,16 @@
 import { usePathname, useRouter } from "expo-router";
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { I18nManager, StyleSheet, View } from "react-native";
 import { useSwipeGesture } from "@/hooks/useSwipeGesture";
 
 export type PagerPage = { route: string; path: string };
 
 /**
- * Lets the user swipe left/right between the tab pages. In RTL the first tab
- * sits on the right, so swiping left goes to the next page and swiping right
- * returns to the previous one.
+ * Lets the user swipe left/right between the tab pages. `pages` is listed in
+ * the order the tabs appear on screen from left to right, so dragging toward
+ * the right goes to the next page and dragging toward the left to the previous
+ * one. The APK runs in an RTL layout, where the horizontal drag axis arrives
+ * mirrored, so it is flipped back before choosing the neighbour.
  */
 export function SwipePager({
   pages,
@@ -32,7 +34,8 @@ export function SwipePager({
     edgeReserved,
     onSwipe: (dx) => {
       if (current < 0) return;
-      const target = pages[dx < 0 ? current + 1 : current - 1];
+      const towardsRight = (I18nManager.isRTL ? -dx : dx) > 0;
+      const target = pages[current + (towardsRight ? 1 : -1)];
       if (target) router.replace(target.route as never);
     },
   });

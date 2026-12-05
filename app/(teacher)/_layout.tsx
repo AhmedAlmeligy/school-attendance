@@ -5,9 +5,11 @@ import { PagerPage, SwipePager } from "@/components/SwipePager";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 
+// On-screen order, left → right: the profile tab is drawn left of the home
+// tab in the mirrored RTL layout.
 const TEACHER_PAGES: PagerPage[] = [
-  { route: "/(teacher)", path: "/" },
   { route: "/(teacher)/profile", path: "/profile" },
+  { route: "/(teacher)", path: "/" },
 ];
 
 function TabIcon({ icon, focused }: { icon: string; focused: boolean }) {
