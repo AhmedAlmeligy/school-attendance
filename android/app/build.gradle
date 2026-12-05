@@ -2,6 +2,23 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+// Firebase Cloud Messaging: only wired in once the project's own
+// google-services.json is present, so builds without it still succeed.
+// The file lives at the project root (app.json -> android.googleServicesFile);
+// the Firebase plugin expects it inside the app module, so copy it over.
+def googleServicesFile = file("google-services.json")
+def projectGoogleServicesFile = file("../../google-services.json")
+if (!googleServicesFile.exists() && projectGoogleServicesFile.exists()) {
+    copy {
+        from projectGoogleServicesFile
+        into projectDir
+    }
+    googleServicesFile = file("google-services.json")
+}
+if (googleServicesFile.exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
 /**
@@ -92,8 +109,8 @@ android {
         applicationId 'com.school.attendance'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "1.0.13"
+        versionCode 18
+        versionName "1.0.15"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

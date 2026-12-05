@@ -10,6 +10,7 @@ import {
   Screen,
   styles,
 } from "@/components/ui";
+import { TimeField } from "@/components/TimeField";
 import { useLogout } from "@/hooks/useLogout";
 import { useNotice } from "@/components/ConfirmDialog";
 import { useTheme } from "@/context/ThemeContext";
@@ -171,24 +172,13 @@ export default function NotificationsScreen() {
             );
           })}
         </View>
-        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: spacing.sm, marginBottom: spacing.xs, textAlign: "right" }}>
-          أو أدخل وقتاً مخصصاً (HH:MM):
-        </Text>
-        <TextInput
-          value={assemblyTime}
-          onChangeText={setAssemblyTime}
-          placeholder="07:30"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surfaceMuted,
-              borderColor: colors.border,
-              color: colors.text,
-              textAlign: "right",
-            },
-          ]}
-        />
+        <View style={{ marginTop: spacing.sm }}>
+          <TimeField
+            value={assemblyTime}
+            onChange={setAssemblyTime}
+            hint="اضغطي لاختيار موعد الإشعار"
+          />
+        </View>
       </Card>
 
       <Card>

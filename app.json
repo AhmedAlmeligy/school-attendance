@@ -2,7 +2,7 @@
   "expo": {
     "name": "School Attendance",
     "slug": "school-attendance",
-    "version": "1.0.13",
+    "version": "1.0.15",
     "scheme": "schoolattendance",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -22,7 +22,8 @@
     },
     "android": {
       "package": "com.school.attendance",
-      "versionCode": 16,
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 18,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",
@@ -47,7 +48,15 @@
           "faceIDPermission": "يحتاج التطبيق إلى بصمة الوجه لتسجيل الدخول السريع."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#64318f",
+          "sounds": []
+        }
+      ]
     ]
   }
 }
