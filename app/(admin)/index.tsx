@@ -167,34 +167,6 @@ export default function AdminHomeScreen() {
         onLogout={handleLogout}
       />
 
-      {PREVIEW_READ_ONLY ? (
-        <View
-          style={{
-            borderWidth: 1,
-            borderColor: colors.late,
-            backgroundColor: colors.surfaceMuted,
-            borderRadius: radius.md,
-            padding: spacing.md,
-          }}
-        >
-          <Text style={{ color: colors.text, fontWeight: "700", textAlign: "right" }}>
-            🔒 وضع المعاينة — القراءة فقط
-          </Text>
-          <Text
-            style={{
-              color: colors.textMuted,
-              fontSize: 12,
-              lineHeight: 19,
-              marginTop: 4,
-              textAlign: "right",
-            }}
-          >
-            لن يتم إنشاء أو تعديل أو حذف أي بيانات في قاعدة البيانات أثناء
-            المعاينة. التطبيق المبني للجوال يعمل بشكل طبيعي.
-          </Text>
-        </View>
-      ) : null}
-
       <Card
         style={{
           backgroundColor: colors.primary,
