@@ -1,6 +1,6 @@
 import { Redirect, Tabs } from "expo-router";
 import React from "react";
-import { Platform, Text } from "react-native";
+import { Text } from "react-native";
 import { AdminDrawerProvider } from "@/components/AdminDrawer";
 import { PagerPage, SwipePager } from "@/components/SwipePager";
 import { useAuth } from "@/context/AuthContext";
@@ -44,9 +44,9 @@ const ADMIN_TABS = [
 ] as const;
 
 // The pager walks its pages in on-screen order, so it is listed left → right.
-// The web build keeps the order it had before this change.
-const ADMIN_PAGES_LEFT_TO_RIGHT =
-  Platform.OS === "web" ? [...ADMIN_TABS].reverse() : ADMIN_TABS;
+// Matches the APK: reports and teachers left of home, notifications and the
+// assembly queue right of home.
+const ADMIN_PAGES_LEFT_TO_RIGHT = ADMIN_TABS;
 
 const ADMIN_PAGES: PagerPage[] = ADMIN_PAGES_LEFT_TO_RIGHT.map(({ route, path }) => ({
   route,

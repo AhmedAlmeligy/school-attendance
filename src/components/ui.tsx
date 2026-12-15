@@ -533,10 +533,9 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export const styles = StyleSheet.create({
   flex: { flex: 1 },
   headerRow: {
-    // The APK puts the title on the left and the buttons on the right; the
-    // mirrored RTL layout needs row-reverse for that. The web build keeps its
-    // current arrangement.
-    flexDirection: Platform.OS === "web" ? "row" : "row-reverse",
+    // Title on the left, buttons (menu / theme / logout) on the right. The
+    // mirrored RTL layout needs row-reverse for that on every platform.
+    flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: spacing.md,
