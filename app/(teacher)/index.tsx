@@ -27,7 +27,6 @@ import { AttendanceStatus } from "@/types";
 import { radius, spacing } from "@/theme";
 import {
   ALLOWED_RADIUS_METERS,
-  SCHOOL_LOCATION,
   absenceKind,
   canMarkAttendance,
   calculateDistance,
@@ -128,38 +127,6 @@ export default function TeacherHomeScreen() {
             : "تعذر تسجيل الحضور",
         message,
       });
-    },
-  });
-
-  const markManualAttendanceMutation = useMutation({
-    mutationFn: async () => {
-      if (!user) throw new Error("يجب تسجيل الدخول أولاً");
-      const schedule = scheduleQuery.data ?? DEFAULT_SCHEDULE;
-      const gate = canMarkAttendance(
-        schedule,
-        recordForDate(attendanceQuery.data ?? [], user)
-      );
-      if (!gate.allowed) {
-        throw new Error(gate.reason ?? "لا يمكن تسجيل الحضور الآن");
-      }
-      const status = statusForCheckIn(schedule.assemblyTime);
-      await markAttendance({ user, status, location: SCHOOL_LOCATION });
-      return status;
-    },
-    onSuccess: (status) => {
-      attendanceQuery.refetch();
-      void notice({
-        title: "تم تسجيل الحضور بنجاح! 🎉",
-        message:
-          status === "late"
-            ? "تم تسجيل الحضور (يدوياً) — متأخرة 🟡"
-            : "تم تسجيل الحضور (يدوياً) — حاضرة في الوقت المحدد 🟢",
-      });
-    },
-    onError: (error) => {
-      const message =
-        error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الحضور";
-      void notice({ title: "تعذر تسجيل الحضور", message });
     },
   });
 
@@ -446,38 +413,6 @@ export default function TeacherHomeScreen() {
           }
           loading={markAttendanceMutation.isPending}
         />
-
-        <Pressable
-          onPress={() => markManualAttendanceMutation.mutate()}
-          disabled={
-            holiday ||
-            checkedIn ||
-            manualAbsence ||
-            markManualAttendanceMutation.isPending ||
-            markAttendanceMutation.isPending
-          }
-          style={({ pressed }) => ({
-            marginTop: spacing.sm,
-            paddingVertical: 12,
-            borderRadius: radius.sm,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surfaceMuted,
-            alignItems: "center",
-            opacity:
-              holiday || checkedIn || manualAbsence || markManualAttendanceMutation.isPending
-                ? 0.45
-                : pressed
-                  ? 0.75
-                  : 1,
-          })}
-        >
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
-            {markManualAttendanceMutation.isPending
-              ? "جاري التسجيل..."
-              : "تسجيل الحضور يدوياً"}
-          </Text>
-        </Pressable>
 
         {!gate.allowed && gate.reason && !holiday && !checkedIn && !manualAbsence ? (
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: spacing.sm, textAlign: "right" }}>

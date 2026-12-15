@@ -22,6 +22,7 @@ import {
   clearManualAbsence,
   getAttendanceData,
   recordManualAbsence,
+  recordManualAttendance,
 } from "@/services/attendanceService";
 import { deleteTeacher, getTeachers, getTeachersWithStats, addTeacher } from "@/services/userService";
 import { radius, spacing } from "@/theme";
@@ -47,6 +48,7 @@ export default function TeachersScreen() {
   const [newEmployeeId, setNewEmployeeId] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [markingAttendanceId, setMarkingAttendanceId] = useState<string | null>(null);
   const confirm = useConfirm();
   const notice = useNotice();
 
@@ -197,6 +199,22 @@ export default function TeachersScreen() {
     }
   }
 
+  async function handleManualAttendance(summary: TeacherSummary) {
+    setMarkingAttendanceId(summary.id);
+    try {
+      await recordManualAttendance(summary, todayISO());
+      await attendanceQuery.refetch();
+      Alert.alert("تم الحفظ", `تم تسجيل حضور ${summary.full_name} يدوياً`);
+    } catch (error) {
+      Alert.alert(
+        "تعذر تسجيل الحضور",
+        error instanceof Error ? error.message : "حدث خطأ غير متوقع"
+      );
+    } finally {
+      setMarkingAttendanceId(null);
+    }
+  }
+
   return (
     <Screen
       refreshing={teachersQuery.isFetching || attendanceQuery.isFetching}
@@ -318,6 +336,45 @@ export default function TeachersScreen() {
             <CountChip label="غائب" value={summary.absent_count} color={colors.absent} />
             <CountChip label="نسبة الحضور" value={`${summary.attendance_rate}%`} color={colors.primary} />
           </View>
+
+          <Pressable
+            onPress={() => handleManualAttendance(summary)}
+            disabled={
+              markingAttendanceId === summary.id ||
+              absenceKind(summary.today) === "checked_in" ||
+              absenceKind(summary.today) === "auto_replaced"
+            }
+            style={({ pressed }) => ({
+              marginTop: spacing.sm,
+              flexDirection: "row-reverse",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 6,
+              paddingVertical: 9,
+              borderRadius: radius.sm,
+              borderWidth: 1,
+              borderColor: `${colors.present}33`,
+              backgroundColor: `${colors.present}08`,
+              opacity:
+                markingAttendanceId === summary.id ||
+                absenceKind(summary.today) === "checked_in" ||
+                absenceKind(summary.today) === "auto_replaced"
+                  ? 0.5
+                  : pressed
+                    ? 0.7
+                    : 1,
+            })}
+          >
+            <Text style={{ fontSize: 13 }}>✅</Text>
+            <Text style={{ color: colors.present, fontWeight: "700", fontSize: 12 }}>
+              {markingAttendanceId === summary.id
+                ? "جاري التسجيل..."
+                : absenceKind(summary.today) === "checked_in" ||
+                  absenceKind(summary.today) === "auto_replaced"
+                ? "تم تسجيل الحضور"
+                : "تسجيل حضور يدوي"}
+            </Text>
+          </Pressable>
 
           <Pressable
             onPress={() => {

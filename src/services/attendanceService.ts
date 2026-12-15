@@ -18,6 +18,7 @@ import {
   LocationSample,
 } from "@/types";
 import {
+  SCHOOL_LOCATION,
   absenceKind,
   attendanceDocId,
   hasCheckedIn,
@@ -307,6 +308,52 @@ export async function clearManualAbsence(
     throw new Error("لا يوجد غياب يدوي مسجل في هذا اليوم");
   }
   await deleteDoc(reference);
+}
+
+/**
+ * Records a manual attendance (present) for a teacher on a given date, as
+ * entered by an admin. A day that already has a real check-in or a manual
+ * absence is left untouched.
+ */
+export async function recordManualAttendance(
+  user: AppUser,
+  date: string
+): Promise<void> {
+  assertWritesAllowed();
+  assertValidDate(date);
+  if (date > todayISO()) {
+    throw new Error("لا يمكن تسجيل حضور في تاريخ مستقبلي");
+  }
+
+  const employeeId = requireEmployeeId(user);
+  const recordId = attendanceDocId(employeeId, date);
+  const reference = doc(db, "attendance", recordId);
+  const snapshot = await getDoc(reference);
+  const existing = snapshot.exists()
+    ? toRecord(snapshot.id, snapshot.data())
+    : null;
+
+  if (existing && hasCheckedIn(existing)) {
+    throw new Error("يوجد حضور مسجل بالفعل لهذا اليوم");
+  }
+  if (existing && absenceKind(existing) === "manual") {
+    throw new Error("يوجد غياب يدوي مسجل لهذا اليوم. احذفيه أولاً.");
+  }
+
+  const now = new Date().toISOString();
+  await setDoc(reference, {
+    id: recordId,
+    user_id: employeeId,
+    employee_id: employeeId,
+    attendance_date: date,
+    check_in_time: now,
+    latitude: SCHOOL_LOCATION.latitude,
+    longitude: SCHOOL_LOCATION.longitude,
+    status: "present" as AttendanceStatus,
+    auto_marked: false,
+    created_at: existing?.created_at || now,
+    updated_at: now,
+  });
 }
 
 export interface AttendanceCounts {
