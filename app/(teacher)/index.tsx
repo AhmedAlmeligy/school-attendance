@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { AppState, Platform, Pressable, Text, View } from "react-native";
 import {
   Card,
   CardTitle,
@@ -27,6 +27,7 @@ import { AttendanceStatus } from "@/types";
 import { radius, spacing } from "@/theme";
 import {
   ALLOWED_RADIUS_METERS,
+  SCHOOL_LOCATION,
   absenceKind,
   canMarkAttendance,
   calculateDistance,
@@ -83,7 +84,7 @@ export default function TeacherHomeScreen() {
     queryKey: ["teacher-notifications", user?.id],
     queryFn: () => getNotificationsForUser(user!),
     enabled: Boolean(user),
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
   });
 
   const markAttendanceMutation = useMutation({
@@ -130,10 +131,73 @@ export default function TeacherHomeScreen() {
     },
   });
 
+  const markManualAttendanceMutation = useMutation({
+    mutationFn: async () => {
+      if (!user) throw new Error("يجب تسجيل الدخول أولاً");
+      const schedule = scheduleQuery.data ?? DEFAULT_SCHEDULE;
+      const gate = canMarkAttendance(
+        schedule,
+        recordForDate(attendanceQuery.data ?? [], user)
+      );
+      if (!gate.allowed) {
+        throw new Error(gate.reason ?? "لا يمكن تسجيل الحضور الآن");
+      }
+      const status = statusForCheckIn(schedule.assemblyTime);
+      await markAttendance({ user, status, location: SCHOOL_LOCATION });
+      return status;
+    },
+    onSuccess: (status) => {
+      attendanceQuery.refetch();
+      void notice({
+        title: "تم تسجيل الحضور بنجاح! 🎉",
+        message:
+          status === "late"
+            ? "تم تسجيل الحضور (يدوياً) — متأخرة 🟡"
+            : "تم تسجيل الحضور (يدوياً) — حاضرة في الوقت المحدد 🟢",
+      });
+    },
+    onError: (error) => {
+      const message =
+        error instanceof Error ? error.message : "حدث خطأ أثناء تسجيل الحضور";
+      void notice({ title: "تعذر تسجيل الحضور", message });
+    },
+  });
+
   const readMutation = useMutation({
     mutationFn: markNotificationRead,
     onSuccess: () => notificationsQuery.refetch(),
   });
+
+  // Refresh data whenever the app returns to the foreground so new
+  // notifications (and attendance changes) appear without a manual refresh.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        attendanceQuery.refetch();
+        notificationsQuery.refetch();
+        scheduleQuery.refetch();
+      }
+    });
+    return () => subscription.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // When a push notification arrives (native), refresh the list immediately.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let subscription: { remove: () => void } | null = null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require("expo-notifications");
+      subscription = Notifications.addNotificationReceivedListener(() => {
+        notificationsQuery.refetch();
+      });
+    } catch {
+      // expo-notifications not available (web); ignore.
+    }
+    return () => subscription?.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   useEffect(() => {
     if (!notificationsQuery.data) return;
@@ -382,6 +446,38 @@ export default function TeacherHomeScreen() {
           }
           loading={markAttendanceMutation.isPending}
         />
+
+        <Pressable
+          onPress={() => markManualAttendanceMutation.mutate()}
+          disabled={
+            holiday ||
+            checkedIn ||
+            manualAbsence ||
+            markManualAttendanceMutation.isPending ||
+            markAttendanceMutation.isPending
+          }
+          style={({ pressed }) => ({
+            marginTop: spacing.sm,
+            paddingVertical: 12,
+            borderRadius: radius.sm,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceMuted,
+            alignItems: "center",
+            opacity:
+              holiday || checkedIn || manualAbsence || markManualAttendanceMutation.isPending
+                ? 0.45
+                : pressed
+                  ? 0.75
+                  : 1,
+          })}
+        >
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>
+            {markManualAttendanceMutation.isPending
+              ? "جاري التسجيل..."
+              : "تسجيل الحضور يدوياً"}
+          </Text>
+        </Pressable>
 
         {!gate.allowed && gate.reason && !holiday && !checkedIn && !manualAbsence ? (
           <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: spacing.sm, textAlign: "right" }}>

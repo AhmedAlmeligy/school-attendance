@@ -11,7 +11,7 @@ const forcedOn = flag === "1" || flag === "true";
 const forcedOff = flag === "0" || flag === "false";
 const isWeb = typeof (globalThis as { document?: unknown }).document !== "undefined";
 
-export const PREVIEW_READ_ONLY = forcedOff ? false : forcedOn || isWeb;
+export const PREVIEW_READ_ONLY = forcedOff ? false : forcedOn;
 
 export const READ_ONLY_MESSAGE =
   "وضع المعاينة للقراءة فقط — لم يتم حفظ أي تغييرات في قاعدة البيانات.";
