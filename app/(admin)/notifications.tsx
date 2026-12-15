@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
-import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import {
   Card,
   CardTitle,
@@ -138,12 +138,29 @@ export default function NotificationsScreen() {
               إرسال إشعارات تذكيرية للمعلمات
             </Text>
           </View>
-          <Switch
-            value={enabled}
-            onValueChange={setEnabled}
-            trackColor={{ false: "#767577", true: colors.primary }}
-            thumbColor={enabled ? "#f4f3f4" : "#E5E7EB"}
-          />
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: enabled }}
+            onPress={() => setEnabled((previous) => !previous)}
+            style={{
+              width: 44,
+              height: 24,
+              borderRadius: 12,
+              backgroundColor: enabled ? colors.primary : "#767577",
+              flexDirection: "row",
+              justifyContent: enabled ? "flex-end" : "flex-start",
+              padding: 2,
+            }}
+          >
+            <View
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 10,
+                backgroundColor: enabled ? "#f4f3f4" : "#E5E7EB",
+              }}
+            />
+          </Pressable>
         </View>
 
         <Text style={{ color: colors.text, fontWeight: "600", marginBottom: spacing.sm, textAlign: "right" }}>
